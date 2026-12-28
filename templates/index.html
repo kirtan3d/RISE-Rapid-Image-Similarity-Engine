@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RISE — Rapid Image Similarity Engine</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236c63ff'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='%23fff' stroke-width='4.5'/%3E%3Cline x1='37.5' y1='37.5' x2='49' y2='49' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}" />
+</head>
+
+<body>
+
+  <header>
+    <div class="header-left">
+      <div class="logo-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+      </div>
+      <div>
+        <h1>RISE — Rapid Image Similarity Engine</h1>
+        <p>Local perceptual, AI semantic &amp; text-to-image search — zero pre-indexing</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-chip" id="compute-chip" data-tooltip="Compute device used for scanning and AI inference">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+        <span id="compute-text">CPU</span>
+      </div>
+      <div class="status-chip kbd-hint" data-tooltip="Copy any image and press Ctrl+V anywhere to load it as the query">
+        <span>Paste: <kbd>Ctrl</kbd>+<kbd>V</kbd></span>
+      </div>
+      <button type="button" class="pill-btn muted" id="cache-btn" data-tooltip="External bounded cache (outside workspace). Click to clear.">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
+        <span id="cache-label">Cache: –</span>
+      </button>
+      <button type="button" class="pill-btn" id="log-toggle-btn" data-tooltip="Show or hide the live scan activity log">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        <span>Log</span>
+      </button>
+      <button type="button" class="pill-btn mobile-toggle" id="sidebar-toggle-btn">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        <span>Controls</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="layout">
+
+    <!-- ════════════════════ SIDEBAR ════════════════════ -->
+    <aside id="sidebar">
+
+      <div id="reconnect-banner" role="region" aria-label="Previous search session">
+        <div class="reconnect-head">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <span id="reconnect-title">Search in progress</span>
+        </div>
+        <span id="reconnect-subtitle">A search from your previous session is available.</span>
+        <div id="reconnect-info"></div>
+        <div class="banner-btns">
+          <button type="button" class="banner-btn primary" id="reconnect-yes-btn">Reconnect</button>
+          <button type="button" class="banner-btn secondary" id="reconnect-no-btn">Discard</button>
+        </div>
+      </div>
+
+      <!-- Query image OR text -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-label">Query Input</div>
+          <div class="query-tabs" role="tablist" aria-label="Query input type">
+            <button type="button" class="query-tab active" data-qtype="image" role="tab" aria-selected="true">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span>Image</span>
+            </button>
+            <button type="button" class="query-tab" data-qtype="text" role="tab" aria-selected="false">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
+              <span>Text AI</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="image-query-wrap">
+          <div id="drop-zone" role="button" tabindex="0" aria-label="Upload query image by clicking, dropping, or pasting">
+            <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <div class="drop-text">
+              <strong>Click, drag &amp; drop, or Ctrl+V</strong><br />
+              JPG · PNG · WEBP · HEIC · GIF · TIFF
+            </div>
+          </div>
+          <div id="preview-wrap">
+            <img id="preview-img" src="" alt="Query image preview" />
+            <button type="button" id="clear-btn" aria-label="Clear query image" data-tooltip="Remove query image">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+            <div id="preview-meta">
+              <span id="preview-filename"></span>
+              <span id="preview-dims"></span>
+            </div>
+          </div>
+          <input type="file" id="file-input" accept="image/*" />
+        </div>
+
+        <div id="text-query-wrap">
+          <textarea id="text-query-input" placeholder="Describe what to find, e.g. &quot;golden retriever on a beach&quot; or &quot;scanned invoice&quot;"></textarea>
+          <div class="text-query-hint">Runs on-the-fly Text-to-Image AI search over any folder (uses GPU when available).</div>
+        </div>
+      </div>
+
+      <!-- Directory -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-label">Search Directory</div>
+        </div>
+        <div class="dir-row">
+          <input type="text" id="dir-input" placeholder="e.g. D:\Photos\Holidays" aria-label="Folder path to search" />
+          <button type="button" id="browse-btn" data-tooltip="Open native folder picker">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>Browse</span>
+          </button>
+        </div>
+        <div id="dir-status">Includes all subfolders recursively</div>
+        <div class="recent-wrap" id="recent-wrap">
+          <div class="recent-title">Recent folders</div>
+          <div class="recent-list" id="recent-list"></div>
+        </div>
+      </div>
+
+      <!-- Mode & Confidence -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-label">Match Strategy</div>
+        </div>
+        <div class="mode-group" role="radiogroup" aria-label="Perceptual similarity modes">
+          <button type="button" class="mode-btn active" data-mode="balanced">Balanced</button>
+          <button type="button" class="mode-btn" data-mode="strict">Duplicate</button>
+          <button type="button" class="mode-btn" data-mode="color">Color</button>
+        </div>
+        <div class="mode-group-ai" role="radiogroup" aria-label="AI semantic modes">
+          <button type="button" class="mode-btn" data-mode="semantic" data-tooltip="CLIP visual embeddings on-the-fly — understands objects, scenes &amp; poses">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+            <span>AI Semantic</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="hybrid" data-tooltip="Combines pHash structure, color histogram &amp; AI semantic similarity">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>AI Hybrid</span>
+          </button>
+        </div>
+        <div id="mode-desc">65% structure + 35% color — fast general similarity</div>
+
+        <div class="slider-row">
+          <label for="threshold-slider">Min confidence</label>
+          <div class="slider-val" id="threshold-display">60%</div>
+        </div>
+        <input type="range" id="threshold-slider" min="0" max="100" value="60" step="1" />
+        <div class="preset-row">
+          <button type="button" class="preset-chip" data-thresh="40">40% Loose</button>
+          <button type="button" class="preset-chip" data-thresh="60">60% Bal</button>
+          <button type="button" class="preset-chip" data-thresh="80">80% Tight</button>
+          <button type="button" class="preset-chip" data-thresh="92">92% Exact</button>
+        </div>
+      </div>
+
+      <!-- Performance & Options -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-label">Options &amp; Speed</div>
+        </div>
+        <div class="slider-row">
+          <label for="threads-slider">Worker threads</label>
+          <div class="slider-val" id="threads-display">4</div>
+        </div>
+        <input type="range" id="threads-slider" min="1" max="32" value="4" step="1" />
+
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <span>Check rotations &amp; flips<small>Match 90°/180°/270° rotated or mirrored images</small></span>
+            <span class="switch">
+              <input type="checkbox" id="orient-toggle" />
+              <span class="switch-track"></span>
+              <span class="switch-thumb"></span>
+            </span>
+          </label>
+          <label class="toggle-item">
+            <span>Use external feature cache<small>Bounded LRU cache outside workspace</small></span>
+            <span class="switch">
+              <input type="checkbox" id="cache-toggle" checked />
+              <span class="switch-track"></span>
+              <span class="switch-thumb"></span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Action buttons -->
+      <button type="button" id="search-btn">
+        <div class="spinner" id="spinner"></div>
+        <svg class="ico" id="search-btn-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span id="btn-label">Search Images</span>
+      </button>
+      <button type="button" id="cancel-btn">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+        <span id="cancel-label">Cancel Search</span>
+      </button>
+
+      <!-- Live filter -->
+      <div class="panel" id="filter-panel">
+        <div class="panel-head">
+          <div class="panel-label">Live Filter</div>
+        </div>
+        <div class="slider-row">
+          <label for="filter-slider">Show results ≥</label>
+          <div class="slider-val green" id="filter-display">60%</div>
+        </div>
+        <input type="range" id="filter-slider" min="0" max="100" value="60" step="1" style="--range-color: var(--green);" />
+      </div>
+
+      <!-- Stats -->
+      <div id="stats-bar">
+        <div class="stat-item">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          Scanned: <span id="stat-scanned">–</span>
+        </div>
+        <div class="stat-item">
+          <svg class="ico ico-sm" style="color:var(--green)" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+          Matched: <span id="stat-matched">–</span>
+        </div>
+        <div class="stat-item">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Elapsed: <span id="stat-elapsed">–</span>
+        </div>
+        <div class="stat-item">
+          <svg class="ico ico-sm" style="color:var(--accent2)" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Cached: <span id="stat-cached">–</span>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- ════════════════════ MAIN ════════════════════════ -->
+    <main>
+
+      <div id="progress-bar-wrap">
+        <div class="log-dot" id="log-dot"></div>
+        <div id="progress-bar-track">
+          <div id="progress-bar-fill"></div>
+        </div>
+        <div id="progress-text">0 / 0</div>
+        <div id="progress-speed"></div>
+      </div>
+
+      <div id="log-section">
+        <div class="log-header">
+          <div class="log-title">Scan Activity Log</div>
+          <div class="log-controls">
+            <button type="button" class="log-btn" id="auto-scroll-btn">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+              <span id="auto-scroll-label">Auto-scroll: ON</span>
+            </button>
+            <button type="button" class="log-btn" id="clear-log-btn">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+              <span>Clear</span>
+            </button>
+            <button type="button" class="log-btn" id="close-log-btn">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              <span>Hide</span>
+            </button>
+          </div>
+        </div>
+        <div id="log-box"></div>
+      </div>
+
+      <div class="results-area">
+        <div class="state-box" id="empty-state">
+          <div class="state-icon-ring">
+            <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </div>
+          <h2>Ready to search</h2>
+          <p>Drop or paste (<kbd>Ctrl+V</kbd>) a query image—or switch to <strong>Text AI</strong> to search by description—pick a folder with <strong>Browse</strong>, and run an instant scan with zero pre-indexing.</p>
+        </div>
+
+        <div class="state-box" id="scanning-empty">
+          <div class="state-icon-ring">
+            <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+          <h2>Scanning folder…</h2>
+          <p>Discovering and comparing images on-the-fly. Matches appear here live as they are found.</p>
+        </div>
+
+        <div id="results-header">
+          <div>
+            <h2>Results</h2>
+            <div id="results-count"></div>
+          </div>
+          <div class="toolbar-right">
+            <div class="seg-toggle" data-tooltip="Toggle card image crop mode">
+              <button type="button" class="active" data-fit="cover">Fill</button>
+              <button type="button" data-fit="contain">Fit</button>
+            </div>
+            <div class="seg-toggle" data-tooltip="Adjust grid card size">
+              <button type="button" data-size="160">S</button>
+              <button type="button" class="active" data-size="200">M</button>
+              <button type="button" data-size="260">L</button>
+            </div>
+
+            <div class="custom-select" id="sort-dropdown">
+              <button type="button" class="custom-select-trigger" id="sort-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span id="sort-label">Confidence (High → Low)</span>
+                <svg class="ico ico-sm custom-select-arrow" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="custom-select-menu" id="sort-menu" role="listbox" aria-label="Sort results">
+                <button type="button" class="custom-option selected" role="option" aria-selected="true" data-value="score-desc"><span>Confidence (High → Low)</span><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></button>
+                <button type="button" class="custom-option" role="option" aria-selected="false" data-value="score-asc"><span>Confidence (Low → High)</span><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></button>
+                <button type="button" class="custom-option" role="option" aria-selected="false" data-value="semantic-desc"><span>AI Semantic ↓</span><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></button>
+                <button type="button" class="custom-option" role="option" aria-selected="false" data-value="hash-desc"><span>Structure Score ↓</span><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></button>
+                <button type="button" class="custom-option" role="option" aria-selected="false" data-value="color-desc"><span>Color Score ↓</span><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></button>
+                <button type="button" class="custom-option" role="option" aria-selected="false" data-value="name-asc"><span>Filename A → Z</span><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></button>
+                <button type="button" class="custom-option" role="option" aria-selected="false" data-value="name-desc"><span>Filename Z → A</span><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></button>
+                <button type="button" class="custom-option" role="option" aria-selected="false" data-value="size-desc"><span>File Size ↓</span><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></button>
+              </div>
+            </div>
+
+            <button type="button" class="pill-btn" id="copy-paths-btn" data-tooltip="Copy all visible file paths to clipboard">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Copy paths</span>
+            </button>
+            <button type="button" class="pill-btn" id="export-csv-btn" data-tooltip="Download visible matches as a CSV file">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="refine-bar">
+          <span class="refine-label" data-tooltip="Run AI Semantic Visual or Text-to-Image re-ranking on this session's results without rescanning disk">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+            <span>Post-Session AI</span>
+          </span>
+          <input type="text" id="refine-input" placeholder="Text prompt to re-rank these results (or leave blank for Semantic Visual)..." aria-label="Post-session AI prompt" />
+          <button type="button" class="pill-btn accent" id="refine-session-btn" data-tooltip="Re-score current matched results with AI (fast)">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            <span>Refine Results</span>
+          </button>
+          <button type="button" class="pill-btn" id="refine-folder-btn" data-tooltip="Scan the entire folder on-the-fly with AI using this prompt or query image">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span>Scan Folder w/ AI</span>
+          </button>
+          <button type="button" class="pill-btn muted" id="refine-reset-btn" style="display:none;" data-tooltip="Restore original session results">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <div id="results-grid"></div>
+
+        <div class="state-box" id="no-results">
+          <div class="state-icon-ring">
+            <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </div>
+          <h2>No matches found</h2>
+          <p>Try lowering the confidence threshold, switching to <strong>AI Semantic</strong> / <strong>Balanced</strong> mode, or enabling <strong>Check rotations &amp; flips</strong>.</p>
+        </div>
+
+        <div class="state-box" id="filtered-empty">
+          <div class="state-icon-ring">
+            <svg class="ico ico-lg" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          </div>
+          <h2>All matches hidden by live filter</h2>
+          <p id="filtered-empty-text">Lower the live filter slider to view your matches.</p>
+          <button type="button" class="pill-btn" id="reset-filter-btn">Reset Live Filter</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Side-by-side comparison Lightbox -->
+  <div id="lightbox" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lb-title-name">
+    <div class="lb-dialog">
+      <div class="lb-header">
+        <div class="lb-title">
+          <span id="lb-badge"></span>
+          <span class="lb-title-name" id="lb-title-name"></span>
+        </div>
+        <div class="lb-nav">
+          <span id="lb-counter" style="font-size:.76rem;color:var(--muted);"></span>
+          <button type="button" class="pill-btn" id="lb-prev-btn" aria-label="Previous result" data-tooltip="Previous match (Left Arrow)">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+            <span>Prev</span>
+          </button>
+          <button type="button" class="pill-btn" id="lb-next-btn" aria-label="Next result" data-tooltip="Next match (Right Arrow)">
+            <span>Next</span>
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          <button type="button" class="pill-btn danger" id="lb-close-btn" aria-label="Close comparison" data-tooltip="Close (Esc)">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <span>Close</span>
+          </button>
+        </div>
+      </div>
+      <div class="lb-body">
+        <div class="lb-pane">
+          <div class="lb-pane-head">
+            <span id="lb-q-label">Query Image</span>
+            <span id="lb-q-dims"></span>
+          </div>
+          <div class="lb-img-box" id="lb-q-box">
+            <img id="lb-q-img" src="" alt="Query image" />
+          </div>
+          <div class="lb-meta">
+            <div>Query: <strong id="lb-q-name">–</strong></div>
+            <div>Details: <span id="lb-q-details">–</span></div>
+          </div>
+        </div>
+        <div class="lb-pane">
+          <div class="lb-pane-head">
+            <span>Matched Image</span>
+            <span id="lb-m-dims"></span>
+          </div>
+          <div class="lb-img-box">
+            <img id="lb-m-img" src="" alt="Matched image" />
+          </div>
+          <div class="lb-meta">
+            <div>File: <strong id="lb-m-name">–</strong> (<span id="lb-m-details">–</span>)</div>
+            <div class="lb-path" id="lb-m-path"></div>
+          </div>
+        </div>
+      </div>
+      <div class="lb-footer">
+        <div class="lb-scores">
+          <span>Overall: <b id="lb-s-overall">–</b></span>
+          <span>Structure: <b id="lb-s-hash">–</b></span>
+          <span>Color: <b id="lb-s-color">–</b></span>
+          <span>Semantic AI: <b id="lb-s-sem">–</b></span>
+        </div>
+        <div class="lb-actions">
+          <button type="button" class="pill-btn" id="lb-pivot-btn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            <span>Find Similar to This</span>
+          </button>
+          <button type="button" class="pill-btn" id="lb-copy-btn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Copy Path</span>
+          </button>
+          <button type="button" class="pill-btn" id="lb-folder-btn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>Open Folder</span>
+          </button>
+          <button type="button" class="pill-btn" id="lb-explorer-btn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <span>Select in Explorer</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-title-text">
+    <div class="confirm-dialog">
+      <div class="confirm-title">
+        <svg class="ico" style="color:var(--yellow)" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span id="confirm-title-text">Clear External Cache?</span>
+      </div>
+      <div class="confirm-body" id="confirm-body-text">
+        This deletes cached hashes and AI embeddings stored outside your workspace. Your original images are untouched.
+      </div>
+      <div class="confirm-actions">
+        <button type="button" class="pill-btn" id="confirm-cancel-btn">Cancel</button>
+        <button type="button" class="pill-btn danger" id="confirm-ok-btn">Clear Cache</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="custom-tooltip" role="tooltip" aria-hidden="true"></div>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+
+</html>

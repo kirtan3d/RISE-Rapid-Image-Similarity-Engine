@@ -1,0 +1,8 @@
+# Optional AI Semantic & Text-to-Image Search dependencies
+# For NVIDIA CUDA GPU acceleration on Windows/Linux, install PyTorch with CUDA:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# Or for vendor-neutral Windows GPU acceleration (NVIDIA/AMD/Intel):
+#   pip install torch-directml
+torch>=2.1.0
+transformers>=4.40.0
+pillow-heif>=0.16.0

@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rise-image-search"
+version = "1.0.0"
+description = "RISE — Rapid Image Similarity Engine: Local perceptual, AI semantic, and text-to-image search"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "flask>=3.0.0",
+    "flask-cors>=4.0.0",
+    "Pillow>=10.0.0",
+    "imagehash>=4.3.1",
+    "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+ai = [
+    "torch>=2.1.0",
+    "transformers>=4.40.0",
+    "pillow-heif>=0.16.0",
+]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+rise = "app:main"
+
+[tool.setuptools.packages.find]
+include = ["rise*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
