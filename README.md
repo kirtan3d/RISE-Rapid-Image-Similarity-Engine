@@ -1,6 +1,14 @@
 # RISE (Rapid Image Similarity Engine)
 
+<p align="center">
+  <img src="media/demo.gif" alt="RISE live search demo — 600 images scanned, matches streaming in" width="840">
+</p>
+
+> **600 images scanned in ~5 seconds on 2 CPU cores — no index, matches stream in as workers run.**
+
 RISE finds exact duplicates, visually similar images, and semantic matches across any local folder tree without building an upfront index. Drop in a reference image or type a text description, point it at a directory, and matches stream into the browser as workers scan the files.
+
+![License](https://img.shields.io/badge/license-MIT-green) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![AI](https://img.shields.io/badge/AI-CLIP%20optional-orange)
 
 ## Quick start
 
