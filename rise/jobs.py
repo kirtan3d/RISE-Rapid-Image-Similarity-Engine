@@ -14,6 +14,14 @@ def sse_event(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+def format_hms(seconds: float) -> str:
+    """Format a duration in seconds as zero-padded hh:mm:ss."""
+    total = max(0, int(seconds))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
 class SearchJob:
     def __init__(
         self,
@@ -58,10 +66,13 @@ class SearchJob:
         self.finished_at = None
 
     def push(self, event_name: str, data: dict, log_text: str = "", log_cls: str = ""):
-        ev_str = sse_event(event_name, data)
+        ts = time.strftime("%H:%M:%S")
+        payload = dict(data)
+        payload.setdefault("ts", ts)
+        ev_str = sse_event(event_name, payload)
         with self._cond:
             if log_text:
-                self.logs.append({"text": log_text, "cls": log_cls})
+                self.logs.append({"ts": ts, "text": log_text, "cls": log_cls})
             self.live_events.append(ev_str)
             self._cond.notify_all()
 

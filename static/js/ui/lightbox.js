@@ -3,10 +3,21 @@ import { makeBadge } from './cards.js';
 
 export function createLightboxController(els, callbacks) {
   let currentIdx = -1;
+  let returnFocusEl = null;
+
+  function getFocusable() {
+    return Array.from(
+      els.modal.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex="-1"])')
+    );
+  }
 
   function open(idx) {
     const items = callbacks.getVisibleResults();
     if (idx < 0 || idx >= items.length) return;
+    const wasOpen = els.modal.classList.contains('open');
+    if (!wasOpen) {
+      returnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     currentIdx = idx;
     const r = items[idx];
     const query = callbacks.getQueryContext();
@@ -19,13 +30,15 @@ export function createLightboxController(els, callbacks) {
 
     if (query.queryType === 'text' && !query.previewUrl) {
       els.qLabel.textContent = 'Text Query';
-      els.qImg.style.display = 'none';
-      els.qBox.textContent = `"${query.text || query.meta.filename}"`;
+      els.qImg.hidden = true;
+      els.qImg.removeAttribute('src');
+      els.qText.hidden = false;
+      els.qText.textContent = `"${query.text || query.meta.filename}"`;
     } else {
       els.qLabel.textContent = 'Query Image';
-      els.qBox.innerHTML = '';
-      els.qBox.appendChild(els.qImg);
-      els.qImg.style.display = 'block';
+      els.qText.hidden = true;
+      els.qText.textContent = '';
+      els.qImg.hidden = false;
       els.qImg.src = query.previewUrl || '';
     }
     els.qName.textContent = query.meta.filename || 'Query';
@@ -50,11 +63,16 @@ export function createLightboxController(els, callbacks) {
     els.prevBtn.disabled = idx === 0;
     els.nextBtn.disabled = idx === items.length - 1;
     els.modal.classList.add('open');
+    if (!wasOpen) els.closeBtn.focus();
   }
 
   function close() {
     els.modal.classList.remove('open');
     currentIdx = -1;
+    if (returnFocusEl && typeof returnFocusEl.focus === 'function') {
+      returnFocusEl.focus();
+    }
+    returnFocusEl = null;
   }
 
   els.closeBtn.addEventListener('click', close);
@@ -86,7 +104,25 @@ export function createLightboxController(els, callbacks) {
   window.addEventListener('keydown', e => {
     if (!els.modal.classList.contains('open')) return;
     const items = callbacks.getVisibleResults();
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusables = getFocusable();
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+      return;
+    }
     if (e.key === 'ArrowLeft' && currentIdx > 0) open(currentIdx - 1);
     if (e.key === 'ArrowRight' && currentIdx < items.length - 1) open(currentIdx + 1);
   });

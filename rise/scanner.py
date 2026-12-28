@@ -17,7 +17,7 @@ from PIL import Image, ImageOps
 
 from . import ai_engine as ai_mod
 from . import cache, config, image_ops
-from .jobs import SearchJob
+from .jobs import SearchJob, format_hms
 
 
 def _build_result_dict(
@@ -268,7 +268,7 @@ def _finish_job_done(job: SearchJob, results: list, scanned: int, cache_hits: in
         job.results = results
         job.truncated = truncated
 
-    done_msg = f"[DONE] {len(results):,} match{'es' if len(results) != 1 else ''} in {elapsed}s"
+    done_msg = f"[DONE] {len(results):,} match{'es' if len(results) != 1 else ''} in {format_hms(elapsed)}"
     if cache_hits:
         done_msg += f" ({cache_hits:,} cached)"
     if error_count:
@@ -407,6 +407,7 @@ def _run_perceptual_phase(job: SearchJob, query_img: Image.Image, candidates: li
                         "percent": pct,
                         "speed": speed,
                         "eta": eta,
+                        "elapsed": round(now - t0, 2),
                     },
                 )
 
@@ -588,6 +589,7 @@ def _run_ai_phase(job: SearchJob, query_img: Image.Image | None, candidates: lis
                         "percent": pct,
                         "speed": speed,
                         "eta": eta,
+                        "elapsed": round(now - t0, 2),
                     },
                 )
 

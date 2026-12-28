@@ -16,19 +16,19 @@ import { initDropdown } from './ui/dropdown.js';
 import { createLightboxController } from './ui/lightbox.js';
 import { createToastManager } from './ui/toast.js';
 import { initTooltips } from './ui/tooltip.js';
-import { exportResultsCsv, formatBytes, stripQuotes, syncRangeVisual, uuidv4 } from './utils.js';
+import { exportResultsCsv, formatBytes, formatClockHMS, formatDurationHMS, stripQuotes, syncRangeVisual, uuidv4 } from './utils.js';
 
 const LS_SEARCH_KEY = 'iss_search_id';
 const LS_RECENT_DIRS = 'iss_recent_dirs';
 const MAX_DOM_LOGS = 400;
 
 const MODE_DESCRIPTIONS = {
-  balanced: '65% structure + 35% color — fast general similarity',
-  strict: '85% structure + 15% color — exact & resized duplicates',
-  color: '35% structure + 65% color — matching color palettes & mood',
-  semantic: 'On-the-fly CLIP embeddings — understands objects, scenes & poses',
-  hybrid: '45% pHash + 15% color + 40% AI Semantic — best overall accuracy',
-  text: 'On-the-fly Text-to-Image AI search using CLIP embeddings',
+  balanced: '65% structure, 35% color for general similarity',
+  strict: '85% structure, 15% color for exact and resized duplicates',
+  color: '35% structure, 65% color for matching palettes and tone',
+  semantic: 'CLIP embeddings on the fly: matches objects, scenes, and poses',
+  hybrid: '45% pHash, 15% color, 40% AI Semantic for balanced visual and semantic matches',
+  text: 'Text-to-image search using CLIP embeddings',
 };
 
 // ── State ──
@@ -42,12 +42,16 @@ let queryPreviewUrl = '';
 let queryMeta = { filename: '', width: 0, height: 0, file_size: 0, format: '' };
 let searchMode = 'balanced';
 let lastVisualMode = 'balanced';
+let userPickedMode = false;
 let fitMode = 'cover';
 let autoScroll = true;
 let activeSource = null;
 let activeSearchId = null;
 let isScanning = false;
 let dirValidateTimer = null;
+let elapsedTimer = null;
+let scanStartMs = 0;
+let confirmReturnFocus = null;
 
 // ── DOM Refs ──
 const $ = id => document.getElementById(id);
@@ -174,6 +178,7 @@ const lightbox = createLightboxController(
     qLabel: $('lb-q-label'),
     qBox: $('lb-q-box'),
     qImg: $('lb-q-img'),
+    qText: $('lb-q-text'),
     qDims: $('lb-q-dims'),
     qName: $('lb-q-name'),
     qDetails: $('lb-q-details'),
@@ -193,7 +198,7 @@ const lightbox = createLightboxController(
   },
   {
     getVisibleResults: () => visibleResults,
-    getQueryContext: () => ({ queryType, previewUrl, text: textQueryInput.value.trim(), meta: queryMeta }),
+    getQueryContext: () => ({ queryType, previewUrl: queryPreviewUrl, text: textQueryInput.value.trim(), meta: queryMeta }),
     getSearchId: () => activeSearchId,
     onPivot: pivotSearchToResult,
     onCopy: p => copyText(p, 'Copied file path.'),
@@ -202,15 +207,48 @@ const lightbox = createLightboxController(
   }
 );
 
-sidebarToggleBtn.addEventListener('click', () => sidebar.classList.toggle('collapsed'));
-logToggleBtn.addEventListener('click', () => logSection.classList.toggle('open'));
-closeLogBtn.addEventListener('click', () => logSection.classList.remove('open'));
+function setLogOpen(open) {
+  logSection.classList.toggle('open', open);
+  logToggleBtn.classList.toggle('active', open);
+  logToggleBtn.setAttribute('aria-expanded', String(open));
+}
+
+function startElapsedTimer(initialElapsedSec = 0) {
+  stopElapsedTimer();
+  scanStartMs = Date.now() - Math.max(0, initialElapsedSec) * 1000;
+  statElapsed.textContent = formatDurationHMS((Date.now() - scanStartMs) / 1000);
+  elapsedTimer = setInterval(() => {
+    if (!isScanning) {
+      stopElapsedTimer();
+      return;
+    }
+    statElapsed.textContent = formatDurationHMS((Date.now() - scanStartMs) / 1000);
+  }, 1000);
+}
+
+function stopElapsedTimer() {
+  if (elapsedTimer) {
+    clearInterval(elapsedTimer);
+    elapsedTimer = null;
+  }
+}
+
+sidebarToggleBtn.addEventListener('click', () => {
+  const collapsed = sidebar.classList.toggle('collapsed');
+  sidebarToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+});
+logToggleBtn.addEventListener('click', () => setLogOpen(!logSection.classList.contains('open')));
+closeLogBtn.addEventListener('click', () => setLogOpen(false));
 
 // ── Query Type & Mode ──
 function setVisualMode(mode) {
   searchMode = mode;
   lastVisualMode = mode;
-  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    const isMatch = b.dataset.mode === mode;
+    b.classList.toggle('active', isMatch);
+    b.setAttribute('aria-checked', String(isMatch));
+  });
   modeDesc.textContent = MODE_DESCRIPTIONS[mode] || '';
 }
 
@@ -225,7 +263,12 @@ function setQueryType(nextType) {
   imageQueryWrap.style.display = isText ? 'none' : 'block';
   textQueryWrap.style.display = isText ? 'flex' : 'none';
   document.querySelectorAll('.mode-btn').forEach(btn => {
-    btn.disabled = isText && btn.dataset.mode !== 'semantic';
+    const isSemantic = btn.dataset.mode === 'semantic';
+    btn.disabled = isText && !isSemantic;
+    if (isText) {
+      btn.classList.toggle('active', isSemantic);
+      btn.setAttribute('aria-checked', String(isSemantic));
+    }
   });
 
   if (isText) {
@@ -250,10 +293,25 @@ document.querySelectorAll('.query-tab').forEach(tab => {
   tab.addEventListener('click', () => setQueryType(tab.dataset.qtype));
 });
 
-document.querySelectorAll('.mode-btn').forEach(btn => {
+const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
+modeButtons.forEach((btn, idx) => {
   btn.addEventListener('click', () => {
+    userPickedMode = true;
     if (queryType === 'text') setQueryType('image');
     setVisualMode(btn.dataset.mode);
+  });
+  btn.addEventListener('keydown', e => {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    const enabled = modeButtons.filter(b => !b.disabled);
+    const cur = enabled.indexOf(btn);
+    if (cur === -1 || enabled.length < 2) return;
+    e.preventDefault();
+    const delta = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+    const next = enabled[(cur + delta + enabled.length) % enabled.length];
+    next.focus();
+    userPickedMode = true;
+    if (queryType === 'text') setQueryType('image');
+    setVisualMode(next.dataset.mode);
   });
 });
 
@@ -363,7 +421,7 @@ dropZone.addEventListener('drop', e => {
   dropZone.classList.remove('drag-over');
   const f = e.dataTransfer.files[0];
   if (f && f.type.startsWith('image/')) setFile(f);
-  else if (f) showToast('Please drop an image file.', 'warn');
+  else if (f) showToast('Drop an image file (JPG, PNG, WEBP, HEIC, GIF, or TIFF).', 'warn');
 });
 fileInput.addEventListener('change', () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
 clearBtn.addEventListener('click', clearQueryImage);
@@ -503,10 +561,16 @@ document.querySelectorAll('[data-size]').forEach(btn => {
 });
 
 // ── Logs & Results Rendering ──
-function appendLog(text, cls = '') {
+function appendLog(text, cls = '', ts = '') {
   const line = document.createElement('div');
   line.className = 'log-line' + (cls ? ' ' + cls : '');
-  line.textContent = text;
+  const timeEl = document.createElement('span');
+  timeEl.className = 'log-ts';
+  timeEl.textContent = `[${ts || formatClockHMS()}]`;
+  const msgEl = document.createElement('span');
+  msgEl.className = 'log-msg';
+  msgEl.textContent = text;
+  line.append(timeEl, msgEl);
   logBox.appendChild(line);
   while (logBox.childElementCount > MAX_DOM_LOGS) logBox.firstElementChild.remove();
   if (autoScroll) logBox.scrollTop = logBox.scrollHeight;
@@ -621,7 +685,7 @@ refineSessionBtn.addEventListener('click', async () => {
     syncRangeVisual(filterSlider);
     refineResetBtn.style.display = 'inline-flex';
     renderCards();
-    showToast(`AI refined ${allResults.length} result(s) in ${data.elapsed}s (${data.device}).`, 'success');
+    showToast(`AI refined ${allResults.length} result(s) in ${formatDurationHMS(data.elapsed)} (${data.device}).`, 'success');
     refreshConfig();
   } catch (err) {
     showToast(err.message || 'AI refinement failed.', 'error');
@@ -679,6 +743,9 @@ function applySnapshot(snap) {
   if ((snap.query_thumb || snap.query_text) && !queryFile && !localQueryPath) {
     setRestoredQuery(snap.query_thumb, snap.query_meta, snap.query_text);
   }
+  if (snap.mode && snap.mode !== 'text') {
+    setVisualMode(snap.mode);
+  }
   if (snap.directory && !dirInput.value.trim()) dirInput.value = snap.directory;
   if (typeof snap.threshold === 'number') {
     thresholdSlider.value = snap.threshold;
@@ -690,14 +757,14 @@ function applySnapshot(snap) {
   }
 
   logBox.innerHTML = '';
-  (snap.logs || []).forEach(entry => appendLog(entry.text, entry.cls));
+  (snap.logs || []).forEach(entry => appendLog(entry.text, entry.cls, entry.ts));
   allResults = snap.results || [];
   truncatedTotal = snap.truncated ? snap.matched_count : null;
 
   statsBar.style.display = 'grid';
   statScanned.textContent = (snap.total_scanned || 0).toLocaleString();
   statMatched.textContent = (snap.matched_count || 0).toLocaleString();
-  statElapsed.textContent = (snap.elapsed || 0) + 's';
+  statElapsed.textContent = formatDurationHMS(snap.elapsed || 0);
   statCached.textContent = (snap.cache_hits || 0).toLocaleString();
 
   filterPanel.style.display = 'block';
@@ -708,11 +775,15 @@ function applySnapshot(snap) {
 
   if (snap.status === 'running') {
     setBusyUI(true, 'Searching…');
+    setLogOpen(true);
+    startElapsedTimer(snap.elapsed || 0);
     logDot.className = 'log-dot live';
   } else {
+    stopElapsedTimer();
     setBusyUI(false);
+    setLogOpen(false);
     logDot.className = snap.status === 'cancelled' ? 'log-dot cancelled' : 'log-dot done';
-    progressSpeed.textContent = snap.status === 'cancelled' ? 'Cancelled' : 'Complete';
+    progressSpeed.textContent = snap.status === 'cancelled' ? 'Cancelled' : `Done in ${formatDurationHMS(snap.elapsed || 0)}`;
     localStorage.removeItem(LS_SEARCH_KEY);
   }
   renderCards();
@@ -737,7 +808,7 @@ function attachSSE(searchId) {
     if ((d.query_thumb || d.query_text) && !queryFile && !localQueryPath) {
       setRestoredQuery(d.query_thumb, d.query_meta, d.query_text);
     }
-    appendLog(`[START] Scanning ${dirInput.value}`, '');
+    appendLog(`[START] Scanning ${dirInput.value}`, '', d.ts);
   });
 
   es.addEventListener('phase', e => {
@@ -747,39 +818,40 @@ function attachSSE(searchId) {
       ai_load: '[PHASE] Loading AI vision model...',
       compare: '[PHASE] Comparing images...',
     };
-    appendLog(msgMap[d.phase] || `[PHASE] ${d.phase}`, 'phase');
+    appendLog(msgMap[d.phase] || `[PHASE] ${d.phase}`, 'phase', d.ts);
   });
 
   es.addEventListener('dir', e => {
     const d = JSON.parse(e.data);
-    appendLog(`[DIR] ${d.directory} (${d.found_so_far} found)`, 'dir');
+    appendLog(`[DIR] ${d.directory} (${d.found_so_far} found)`, 'dir', d.ts);
   });
 
   es.addEventListener('discover_done', e => {
     const d = JSON.parse(e.data);
-    appendLog(`[FOUND] ${d.total.toLocaleString()} image(s) across ${d.dirs.toLocaleString()} folder(s)`, d.total === 0 ? 'warn' : '');
+    appendLog(`[FOUND] ${d.total.toLocaleString()} image(s) across ${d.dirs.toLocaleString()} folder(s)`, d.total === 0 ? 'warn' : '', d.ts);
     progressText.textContent = `0 / ${d.total.toLocaleString()}`;
   });
 
   es.addEventListener('warn', e => {
     const d = JSON.parse(e.data);
-    appendLog(`[WARN] Skipped ${d.path}: ${d.error}`, 'warn');
+    appendLog(`[WARN] Skipped ${d.path}: ${d.error}`, 'warn', d.ts);
   });
 
   es.addEventListener('progress', e => {
     const d = JSON.parse(e.data);
     progressFill.style.width = d.percent + '%';
     progressText.textContent = `${d.scanned.toLocaleString()} / ${d.total.toLocaleString()} (${d.percent}%)`;
-    progressSpeed.textContent = `${d.speed} img/s · ~${d.eta}s left`;
+    progressSpeed.textContent = `${d.speed} img/s · ${formatDurationHMS(d.eta)} left`;
     statsBar.style.display = 'grid';
     statScanned.textContent = d.scanned.toLocaleString();
     statMatched.textContent = d.matched.toLocaleString();
+    if (typeof d.elapsed === 'number') statElapsed.textContent = formatDurationHMS(d.elapsed);
     statCached.textContent = (d.cache_hits || 0).toLocaleString();
   });
 
   es.addEventListener('match', e => {
     const r = JSON.parse(e.data);
-    appendLog(`[MATCH] ${r.score}%  ${r.path}`, 'match');
+    appendLog(`[MATCH] ${r.score}%  ${r.path}`, 'match', r.ts);
     appendLiveMatch(r);
   });
 
@@ -788,25 +860,34 @@ function attachSSE(searchId) {
     truncatedTotal = d.truncated ? d.total_matched : null;
     allResults = d.results || [];
     isScanning = false;
+    stopElapsedTimer();
 
     logDot.className = 'log-dot done';
     progressFill.style.width = '100%';
     progressText.textContent = `${d.total_scanned.toLocaleString()} / ${d.total_scanned.toLocaleString()}`;
-    progressSpeed.textContent = `Done in ${d.elapsed}s`;
+    progressSpeed.textContent = `Done in ${formatDurationHMS(d.elapsed)}`;
 
     statScanned.textContent = d.total_scanned.toLocaleString();
     statMatched.textContent = d.total_matched.toLocaleString();
-    statElapsed.textContent = d.elapsed + 's';
+    statElapsed.textContent = formatDurationHMS(d.elapsed);
     statCached.textContent = (d.cache_hits || 0).toLocaleString();
     statsBar.style.display = 'grid';
     filterPanel.style.display = 'block';
     refineResetBtn.style.display = 'none';
 
-    appendLog(`[DONE] ${d.total_matched.toLocaleString()} match(es) in ${d.elapsed}s`, 'done');
-    if (d.error_count > 0) showToast(`Completed with ${d.error_count} unreadable/unsupported file(s). Open Log for details.`, 'warn');
-    else showToast(`Search complete: ${d.total_matched.toLocaleString()} match(es) in ${d.elapsed}s.`, 'success');
+    const hms = formatDurationHMS(d.elapsed);
+    appendLog(`[DONE] ${d.total_matched.toLocaleString()} match(es) in ${hms}`, 'done', d.ts);
+    if (d.error_count > 0) {
+      showToast(`Finished with ${d.error_count} skipped file(s).`, 'warn', {
+        actionLabel: 'Open log',
+        onAction: () => setLogOpen(true),
+      });
+    } else {
+      showToast(`Found ${d.total_matched.toLocaleString()} match(es) in ${hms}.`, 'success');
+    }
 
     setBusyUI(false);
+    setLogOpen(false);
     renderCards();
     localStorage.removeItem(LS_SEARCH_KEY);
     refreshConfig();
@@ -817,13 +898,15 @@ function attachSSE(searchId) {
   es.addEventListener('cancelled', e => {
     const d = JSON.parse(e.data);
     isScanning = false;
+    stopElapsedTimer();
     logDot.className = 'log-dot cancelled';
     progressSpeed.textContent = 'Cancelled';
-    statElapsed.textContent = (d.elapsed || 0) + 's';
+    statElapsed.textContent = formatDurationHMS(d.elapsed || 0);
     filterPanel.style.display = 'block';
-    appendLog('[CANCEL] Search cancelled by user.', 'cancel');
+    appendLog('[CANCEL] Search cancelled by user.', 'cancel', d.ts);
     showToast(`Search cancelled. Keeping ${allResults.length} partial match(es).`, 'warn');
     setBusyUI(false);
+    setLogOpen(false);
     renderCards();
     localStorage.removeItem(LS_SEARCH_KEY);
     es.close();
@@ -832,10 +915,16 @@ function attachSSE(searchId) {
 
   es.addEventListener('error', e => {
     let msg = 'Search stream error.';
-    try { msg = JSON.parse(e.data).message; } catch (_) { }
+    let ts = '';
+    try {
+      const parsed = JSON.parse(e.data);
+      msg = parsed.message || msg;
+      ts = parsed.ts || '';
+    } catch (_) { }
     isScanning = false;
+    stopElapsedTimer();
     logDot.className = 'log-dot cancelled';
-    appendLog('[ERROR] ' + msg, 'error');
+    appendLog('[ERROR] ' + msg, 'error', ts);
     showToast(msg, 'error');
     setBusyUI(false);
     localStorage.removeItem(LS_SEARCH_KEY);
@@ -846,6 +935,7 @@ function attachSSE(searchId) {
   es.onerror = () => {
     if (es.readyState === EventSource.CLOSED) return;
     isScanning = false;
+    stopElapsedTimer();
     logDot.className = 'log-dot cancelled';
     appendLog('[ERROR] Connection lost.', 'error');
     setBusyUI(false);
@@ -858,13 +948,13 @@ searchBtn.addEventListener('click', async () => {
   if (queryType === 'text') {
     if (!textPrompt) { showToast('Enter a text description to search for.', 'warn'); textQueryInput.focus(); return; }
   } else if (!queryFile && !localQueryPath) {
-    showToast('Please upload, drop, or paste (Ctrl+V) a query image first.', 'warn');
+    showToast('Add a query image first (click, drop, or press Ctrl+V).', 'warn');
     return;
   }
 
   const dir = stripQuotes(dirInput.value);
   dirInput.value = dir;
-  if (!dir) { showToast('Please enter or browse to a folder to scan.', 'warn'); dirInput.focus(); return; }
+  if (!dir) { showToast('Enter or browse to a folder to scan.', 'warn'); dirInput.focus(); return; }
 
   allResults = [];
   visibleResults = [];
@@ -883,11 +973,13 @@ searchBtn.addEventListener('click', async () => {
   statsBar.style.display = 'grid';
   statScanned.textContent = '0';
   statMatched.textContent = '0';
-  statElapsed.textContent = '–';
+  statElapsed.textContent = '00:00:00';
   statCached.textContent = '0';
 
   showMain('scanning-empty');
   logBox.innerHTML = '';
+  setLogOpen(true);
+  startElapsedTimer(0);
   logDot.className = 'log-dot live';
   progressWrap.style.display = 'flex';
   progressFill.style.width = '0%';
@@ -921,6 +1013,8 @@ searchBtn.addEventListener('click', async () => {
     attachSSE(data.search_id || sid);
   } catch (err) {
     isScanning = false;
+    stopElapsedTimer();
+    setLogOpen(false);
     logDot.className = 'log-dot cancelled';
     progressWrap.style.display = 'none';
     localStorage.removeItem(LS_SEARCH_KEY);
@@ -957,6 +1051,9 @@ async function refreshConfig(isInitial = false) {
         'data-tooltip',
         cfg.compute.hint || (cfg.compute.gpu ? `GPU acceleration active (${cfg.compute.backend})` : 'Running on CPU threads')
       );
+      if (isInitial && !userPickedMode && queryType === 'image' && cfg.compute.gpu) {
+        setVisualMode('hybrid');
+      }
     }
     const totalItems = (cfg.cache?.count || 0) + (cfg.cache?.ai_count || 0);
     const size = cfg.cache ? formatBytes(cfg.cache.size_bytes) : '0 B';
@@ -967,14 +1064,24 @@ async function refreshConfig(isInitial = false) {
   } catch (_) { }
 }
 
+function closeConfirmModal() {
+  confirmModal.classList.remove('open');
+  if (confirmReturnFocus && typeof confirmReturnFocus.focus === 'function') {
+    confirmReturnFocus.focus();
+  }
+  confirmReturnFocus = null;
+}
+
 cacheBtn.addEventListener('click', () => {
   if (isScanning) { showToast('Wait for the active scan to finish before clearing cache.', 'warn'); return; }
+  confirmReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   confirmModal.classList.add('open');
+  confirmCancelBtn.focus();
 });
-confirmCancelBtn.addEventListener('click', () => confirmModal.classList.remove('open'));
-confirmModal.addEventListener('click', e => { if (e.target === confirmModal) confirmModal.classList.remove('open'); });
+confirmCancelBtn.addEventListener('click', closeConfirmModal);
+confirmModal.addEventListener('click', e => { if (e.target === confirmModal) closeConfirmModal(); });
 confirmOkBtn.addEventListener('click', async () => {
-  confirmModal.classList.remove('open');
+  closeConfirmModal();
   try {
     const data = await clearCacheApi();
     if (data.ok) {
@@ -987,8 +1094,21 @@ confirmOkBtn.addEventListener('click', async () => {
 });
 
 window.addEventListener('keydown', e => {
-  if (confirmModal.classList.contains('open') && e.key === 'Escape') {
-    confirmModal.classList.remove('open');
+  if (!confirmModal.classList.contains('open')) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeConfirmModal();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const btns = [confirmCancelBtn, confirmOkBtn];
+    if (e.shiftKey && document.activeElement === btns[0]) {
+      e.preventDefault();
+      btns[1].focus();
+    } else if (!e.shiftKey && document.activeElement === btns[1]) {
+      e.preventDefault();
+      btns[0].focus();
+    }
   }
 });
 

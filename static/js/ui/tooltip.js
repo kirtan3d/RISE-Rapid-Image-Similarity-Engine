@@ -1,18 +1,25 @@
 export function initTooltips(tooltipEl) {
   let tooltipTarget = null;
   let tooltipTimer = null;
+  let lastHiddenAt = 0;
 
   function hide() {
     clearTimeout(tooltipTimer);
+    if (tooltipEl.classList.contains('visible')) {
+      lastHiddenAt = Date.now();
+    }
     tooltipTarget = null;
     tooltipEl.classList.remove('visible');
+    tooltipEl.removeAttribute('data-instant');
     tooltipEl.setAttribute('aria-hidden', 'true');
   }
 
-  function show(target) {
+  function show(target, instant = false) {
     const text = target.getAttribute('data-tooltip');
     if (!text) return;
     tooltipEl.textContent = text;
+    if (instant) tooltipEl.setAttribute('data-instant', 'true');
+    else tooltipEl.removeAttribute('data-instant');
     tooltipEl.classList.add('visible');
     tooltipEl.setAttribute('aria-hidden', 'false');
 
@@ -38,9 +45,14 @@ export function initTooltips(tooltipEl) {
       return;
     }
     if (target === tooltipTarget) return;
+    const isWarm = tooltipEl.classList.contains('visible') || (Date.now() - lastHiddenAt < 350);
     tooltipTarget = target;
     clearTimeout(tooltipTimer);
-    tooltipTimer = setTimeout(() => show(target), 220);
+    if (isWarm) {
+      show(target, true);
+    } else {
+      tooltipTimer = setTimeout(() => show(target, false), 220);
+    }
   });
 
   document.addEventListener('mouseout', e => {

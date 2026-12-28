@@ -233,3 +233,49 @@ def test_frontend_and_repo_hygiene():
     assert (root / "run.ps1").exists()
     assert (root / "run.sh").exists()
     assert (root / "run.command").exists()
+
+    # Match Strategy layout: AI Hybrid | AI Semantic above Balanced | Duplicate | Color
+    ai_idx = html.index('data-mode="hybrid"')
+    sem_idx = html.index('data-mode="semantic"')
+    bal_idx = html.index('data-mode="balanced"')
+    dup_idx = html.index('data-mode="strict"')
+    col_idx = html.index('data-mode="color"')
+    assert ai_idx < sem_idx < bal_idx < dup_idx < col_idx
+
+    # Ensure previewUrl bug is not present in main.js
+    main_js = (root / "static" / "js" / "main.js").read_text(encoding="utf-8")
+    assert "previewUrl: queryPreviewUrl" in main_js
+    assert re.search(r"\{\s*queryType,\s*previewUrl,", main_js) is None
+    assert "cfg.compute.gpu" in main_js and "setVisualMode('hybrid')" in main_js
+
+
+def test_hms_formatting_and_sse_timestamps(tmp_path):
+    from rise.jobs import format_hms
+
+    assert format_hms(0) == "00:00:00"
+    assert format_hms(5.9) == "00:00:05"
+    assert format_hms(3661) == "01:01:01"
+
+    client = entry.app.test_client()
+    q = _make_sample_image()
+    q.save(tmp_path / "sample.png")
+    res = client.post("/api/search/start", data={
+        "directory": str(tmp_path),
+        "threshold": "50",
+        "threads": "2",
+        "mode": "balanced",
+        "image": (io.BytesIO(_image_bytes(q)), "q.png"),
+    })
+    assert res.status_code == 200
+    sid = res.get_json()["search_id"]
+    events = _parse_sse(client.get(f"/api/search/stream/{sid}").data.decode("utf-8"))
+    snap = events[0][1]
+    assert snap["logs"], "Expected logs in snapshot"
+    hms_re = re.compile(r"^\d{2}:\d{2}:\d{2}$")
+    for log_entry in snap["logs"]:
+        assert hms_re.match(log_entry["ts"])
+    done_ev = [dt for ev, dt in events if ev == "done"][0]
+    assert hms_re.match(done_ev["ts"])
+    snap_after = entry.app.test_client().get(f"/api/search/stream/{sid}").data.decode("utf-8")
+    final_snap = _parse_sse(snap_after)[0][1]
+    assert any(re.search(r"\b\d{2}:\d{2}:\d{2}\b", log["text"]) for log in final_snap["logs"] if log["cls"] == "done")

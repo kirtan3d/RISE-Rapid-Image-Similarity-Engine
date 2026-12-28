@@ -4,13 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RISE — Rapid Image Similarity Engine</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236c63ff'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='%23fff' stroke-width='4.5'/%3E%3Cline x1='37.5' y1='37.5' x2='49' y2='49' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <title>RISE: Rapid Image Similarity Engine</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='%23fff' stroke-width='4.5'/%3E%3Cline x1='37.5' y1='37.5' x2='49' y2='49' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}" />
 </head>
 
 <body>
+  <a href="#results-main" class="skip-link">Skip to results</a>
 
   <header>
     <div class="header-left">
@@ -21,8 +22,8 @@
         </svg>
       </div>
       <div>
-        <h1>RISE — Rapid Image Similarity Engine</h1>
-        <p>Local perceptual, AI semantic &amp; text-to-image search — zero pre-indexing</p>
+        <h1>RISE</h1>
+        <p>Local perceptual, AI semantic &amp; text-to-image search without pre-indexing</p>
       </div>
     </div>
     <div class="header-right">
@@ -37,11 +38,11 @@
         <svg class="ico ico-sm" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
         <span id="cache-label">Cache: –</span>
       </button>
-      <button type="button" class="pill-btn" id="log-toggle-btn" data-tooltip="Show or hide the live scan activity log">
+      <button type="button" class="pill-btn" id="log-toggle-btn" aria-expanded="false" aria-controls="log-section" data-tooltip="Show or hide the live scan activity log">
         <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
         <span>Log</span>
       </button>
-      <button type="button" class="pill-btn mobile-toggle" id="sidebar-toggle-btn">
+      <button type="button" class="pill-btn mobile-toggle" id="sidebar-toggle-btn" aria-expanded="true" aria-controls="sidebar">
         <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         <span>Controls</span>
       </button>
@@ -105,7 +106,7 @@
 
         <div id="text-query-wrap">
           <textarea id="text-query-input" placeholder="Describe what to find, e.g. &quot;golden retriever on a beach&quot; or &quot;scanned invoice&quot;"></textarea>
-          <div class="text-query-hint">Runs on-the-fly Text-to-Image AI search over any folder (uses GPU when available).</div>
+          <div class="text-query-hint">Searches any folder by text description with CLIP (uses GPU when available).</div>
         </div>
       </div>
 
@@ -133,22 +134,24 @@
         <div class="panel-head">
           <div class="panel-label">Match Strategy</div>
         </div>
-        <div class="mode-group" role="radiogroup" aria-label="Perceptual similarity modes">
-          <button type="button" class="mode-btn active" data-mode="balanced">Balanced</button>
-          <button type="button" class="mode-btn" data-mode="strict">Duplicate</button>
-          <button type="button" class="mode-btn" data-mode="color">Color</button>
+        <div class="mode-selector" role="radiogroup" aria-label="Match strategy">
+          <div class="mode-group-ai">
+            <button type="button" class="mode-btn" role="radio" aria-checked="false" data-mode="hybrid" data-tooltip="Combines pHash structure, color histogram, and AI semantic similarity">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>AI Hybrid</span>
+            </button>
+            <button type="button" class="mode-btn" role="radio" aria-checked="false" data-mode="semantic" data-tooltip="Matches objects, scenes, and poses with CLIP embeddings">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+              <span>AI Semantic</span>
+            </button>
+          </div>
+          <div class="mode-group">
+            <button type="button" class="mode-btn active" role="radio" aria-checked="true" data-mode="balanced">Balanced</button>
+            <button type="button" class="mode-btn" role="radio" aria-checked="false" data-mode="strict">Duplicate</button>
+            <button type="button" class="mode-btn" role="radio" aria-checked="false" data-mode="color">Color</button>
+          </div>
         </div>
-        <div class="mode-group-ai" role="radiogroup" aria-label="AI semantic modes">
-          <button type="button" class="mode-btn" data-mode="semantic" data-tooltip="CLIP visual embeddings on-the-fly — understands objects, scenes &amp; poses">
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
-            <span>AI Semantic</span>
-          </button>
-          <button type="button" class="mode-btn" data-mode="hybrid" data-tooltip="Combines pHash structure, color histogram &amp; AI semantic similarity">
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            <span>AI Hybrid</span>
-          </button>
-        </div>
-        <div id="mode-desc">65% structure + 35% color — fast general similarity</div>
+        <div id="mode-desc">65% structure, 35% color for general similarity</div>
 
         <div class="slider-row">
           <label for="threshold-slider">Min confidence</label>
@@ -240,7 +243,7 @@
     </aside>
 
     <!-- ════════════════════ MAIN ════════════════════════ -->
-    <main>
+    <main id="results-main" tabindex="-1">
 
       <div id="progress-bar-wrap">
         <div class="log-dot" id="log-dot"></div>
@@ -278,21 +281,21 @@
             <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
           </div>
           <h2>Ready to search</h2>
-          <p>Drop or paste (<kbd>Ctrl+V</kbd>) a query image—or switch to <strong>Text AI</strong> to search by description—pick a folder with <strong>Browse</strong>, and run an instant scan with zero pre-indexing.</p>
+          <p>Drop or paste (<kbd>Ctrl+V</kbd>) a query image, or switch to <strong>Text AI</strong> to describe what you want. Pick a folder with <strong>Browse</strong> to scan it directly.</p>
         </div>
 
         <div class="state-box" id="scanning-empty">
           <div class="state-icon-ring">
             <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </div>
-          <h2>Scanning folder…</h2>
-          <p>Discovering and comparing images on-the-fly. Matches appear here live as they are found.</p>
+          <h2>Scanning folder</h2>
+          <p>Reading and comparing images on the fly. Matches appear here as they come in.</p>
         </div>
 
         <div id="results-header">
           <div>
             <h2>Results</h2>
-            <div id="results-count"></div>
+            <div id="results-count" role="status" aria-live="polite"></div>
           </div>
           <div class="toolbar-right">
             <div class="seg-toggle" data-tooltip="Toggle card image crop mode">
@@ -334,16 +337,16 @@
         </div>
 
         <div id="refine-bar">
-          <span class="refine-label" data-tooltip="Run AI Semantic Visual or Text-to-Image re-ranking on this session's results without rescanning disk">
+          <span class="refine-label" data-tooltip="Re-rank these matches using CLIP visual or text similarity without rescanning disk">
             <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
             <span>Post-Session AI</span>
           </span>
-          <input type="text" id="refine-input" placeholder="Text prompt to re-rank these results (or leave blank for Semantic Visual)..." aria-label="Post-session AI prompt" />
-          <button type="button" class="pill-btn accent" id="refine-session-btn" data-tooltip="Re-score current matched results with AI (fast)">
+          <input type="text" id="refine-input" placeholder="Text prompt to re-rank these results (leave blank for visual AI)" aria-label="Post-session AI prompt" />
+          <button type="button" class="pill-btn accent" id="refine-session-btn" data-tooltip="Re-score current matches with AI">
             <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
             <span>Refine Results</span>
           </button>
-          <button type="button" class="pill-btn" id="refine-folder-btn" data-tooltip="Scan the entire folder on-the-fly with AI using this prompt or query image">
+          <button type="button" class="pill-btn" id="refine-folder-btn" data-tooltip="Scan the whole folder with AI using this prompt or query image">
             <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <span>Scan Folder w/ AI</span>
           </button>
@@ -360,7 +363,7 @@
             <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
           </div>
           <h2>No matches found</h2>
-          <p>Try lowering the confidence threshold, switching to <strong>AI Semantic</strong> / <strong>Balanced</strong> mode, or enabling <strong>Check rotations &amp; flips</strong>.</p>
+          <p>Lower the confidence threshold, switch to <strong>AI Hybrid</strong> or <strong>Balanced</strong>, or turn on <strong>Check rotations &amp; flips</strong>.</p>
         </div>
 
         <div class="state-box" id="filtered-empty">
@@ -408,6 +411,7 @@
           </div>
           <div class="lb-img-box" id="lb-q-box">
             <img id="lb-q-img" src="" alt="Query image" />
+            <div id="lb-q-text" class="lb-q-text" hidden></div>
           </div>
           <div class="lb-meta">
             <div>Query: <strong id="lb-q-name">–</strong></div>

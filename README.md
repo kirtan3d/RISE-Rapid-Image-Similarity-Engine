@@ -1,92 +1,87 @@
-# RISE — Rapid Image Similarity Engine
+# RISE (Rapid Image Similarity Engine)
 
-A local, open-source web application for finding exact, visually similar, and semantically related images across any folder tree—with **zero pre-indexing** required.
+RISE finds exact duplicates, visually similar images, and semantic matches across any local folder tree without building an upfront index. Drop in a reference image or type a text description, point it at a directory, and matches stream into the browser as workers scan the files.
 
----
+## Quick start
 
-## Quick Start (All Operating Systems)
-
-| OS | Quick Launcher | Manual Launch |
+| OS | Launcher | Manual command |
 |---|---|---|
-| **Windows (CMD)** | Double-click `run.bat` | `python -B app.py` |
+| **Windows (CMD)** | `run.bat` | `python -B app.py` |
 | **Windows (PowerShell)** | `.\run.ps1` | `python -B app.py` |
 | **Linux** | `./run.sh` (`chmod +x run.sh`) | `python3 -B app.py` |
-| **macOS** | Double-click `run.command` or `./run.sh` | `python3 -B app.py` |
+| **macOS** | `run.command` or `./run.sh` | `python3 -B app.py` |
 
-Open `http://127.0.0.1:6243` in your browser (launched automatically).
+The launcher opens `http://127.0.0.1:6243` once the local server binds.
 
-### Optional AI & GPU Setup (Semantic Visual + Text-to-Image)
+To turn on AI Semantic, AI Hybrid, and Text AI modes, install the optional model dependencies:
+
 ```bash
 pip install -r requirements-ai.txt
 ```
-- **NVIDIA GPU (CUDA):** `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124`
-- **AMD / Intel / Any Windows GPU (DirectML):** `pip install torch-directml`
 
-The header status badge automatically shows the detected compute backend (`GPU · CUDA`, `GPU · DirectML`, or `CPU`).
+If you have a GPU, install the matching PyTorch backend so `AI Hybrid` becomes the default mode automatically:
 
----
+- NVIDIA CUDA: `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124`
+- Windows DirectML (AMD, Intel, or NVIDIA): `pip install torch-directml`
 
-## Features
+The header chip reports whether inference runs on `GPU` or `CPU`. CLIP weights (`openai/clip-vit-base-patch32`) download on first AI search into your Hugging Face hub cache (`~/.cache/huggingface/hub` on Linux/macOS or `%USERPROFILE%\.cache\huggingface\hub` on Windows, overridable via `HF_HUB_CACHE` or `HF_HOME`).
 
-- **Perceptual Visual Search**: Fast multi-threaded 16×16 `pHash` + normalized RGB histogram search across **Balanced**, **Duplicate**, and **Color** modes, with optional 8-way rotation & flip matching.
-- **On-the-Fly AI Semantic & Text-to-Image Search**: Search any arbitrary folder using CLIP vision/text embeddings (`openai/clip-vit-base-patch32`) in mini-batches—automatically using GPU acceleration when available.
-- **Post-Session AI Refinement**: After any search finishes, re-rank or filter the session's results using a text prompt or semantic visual query without rescanning disk, or scan the full folder with AI.
-- **Custom Component GUI**: Inline SVGs (zero emoticons), SVG favicon, custom floating tooltips, custom dropdowns, custom toggle switches, range track fills, toasts, confirmation modal, `Ctrl+V` clipboard paste, native folder picker, and a **Side-by-Side Comparison Lightbox**.
-- **Workspace-Clean Bounded Cache**: Runtime SQLite cache (`image_cache.db`) is stored outside the repository in your OS cache directory (`%LOCALAPPDATA%\RISE` on Windows, `~/Library/Caches/RISE` on macOS, `~/.cache/RISE` on Linux) with automatic LRU pruning (`250 MB` / `50,000` entries max).
-- **Refresh-Safe Streaming**: Background threads with atomic SSE `snapshot` + incremental streaming preserve progress and results across browser refreshes.
+## How search modes work
 
----
+Perceptual modes compare a 16x16 `pHash` and normalized RGB histograms across worker threads. `Balanced` weights structure at 65% and color at 35%, `Duplicate` shifts that to 85% / 15% for exact and resized copies, and `Color` flips it to 35% / 65% for palette matching. Turning on rotation and flip checks tests all 8 orientations per candidate.
 
-## Project Architecture
+AI modes batch images through CLIP on the fly. `AI Semantic` scores image or text similarity directly, while `AI Hybrid` blends 45% `pHash`, 15% color, and 40% CLIP similarity. Once a scan ends, the post-session bar lets you re-rank the matched set with a text prompt or visual query without touching disk again.
+
+While a scan runs, the live log drawer opens automatically with `hh:mm:ss` timestamps and closes when the job finishes, leaving the grid unobstructed. Browser refreshes reconnect to the active job via an atomic SSE snapshot.
+
+## Cache and workspace layout
+
+Cached perceptual features and CLIP embeddings live outside the repository in a bounded SQLite LRU database (`image_cache.db`), capped at 250 MB or 50,000 entries by default:
+
+- Windows: `%LOCALAPPDATA%\RISE`
+- macOS: `~/Library/Caches/RISE`
+- Linux: `$XDG_CACHE_HOME/RISE` or `~/.cache/RISE`
 
 ```text
 RISE-Rapid-Image-Similarity-Engine/
-├── app.py                     # Application entrypoint & launcher
-├── pyproject.toml             # PEP 621 project & pytest configuration
-├── run.bat / run.ps1          # Windows CMD & PowerShell launchers
-├── run.sh / run.command       # Linux & macOS launchers
-├── rise/                      # Modular Flask backend package
-│   ├── __init__.py            # App factory (create_app)
-│   ├── config.py              # Settings & external OS cache path
-│   ├── cache.py               # Bounded SQLite LRU feature/embedding cache
-│   ├── image_ops.py           # Alpha-safe RGB, pHash, histograms, calibration
-│   ├── ai_engine.py           # Lazy GPU-first CLIP engine
-│   ├── jobs.py                # Thread-safe SearchJob & SSE registry
-│   ├── scanner.py             # Bounded ThreadPool & batched AI workers
-│   └── routes/                # Flask Blueprints (pages, system, search)
-├── templates/index.html       # Semantic HTML shell
+├── app.py                     Entrypoint and browser launcher
+├── pyproject.toml             Project metadata and pytest config
+├── run.bat / run.ps1          Windows launchers
+├── run.sh / run.command       Linux and macOS launchers
+├── rise/
+│   ├── __init__.py            Flask app factory
+│   ├── config.py              Environment settings and OS cache path
+│   ├── cache.py               SQLite LRU cache for features and embeddings
+│   ├── image_ops.py           RGB normalization, pHash, histograms, scoring
+│   ├── ai_engine.py           Lazy-loaded CLIP vision and text encoder
+│   ├── jobs.py                Thread-safe job state and SSE formatting
+│   ├── scanner.py             ThreadPool perceptual and batched AI workers
+│   └── routes/                Flask blueprints (pages, system, search)
+├── templates/index.html       Application shell
 ├── static/
-│   ├── css/                   # main.css, components.css
-│   └── js/                    # ES modules (main, api, icons, utils, ui/*)
-└── tests/test_app.py          # Automated pytest suite
+│   ├── css/                   main.css, components.css
+│   └── js/                    ES modules (main, api, icons, utils, ui/*)
+└── tests/test_app.py          Pytest suite
 ```
 
----
+## Environment variables
 
-## Configuration (Environment Variables)
-
-| Variable | Default | Description |
+| Variable | Default | Purpose |
 |---|---|---|
-| `HOST` | `127.0.0.1` | Bind host |
+| `HOST` | `127.0.0.1` | Server bind address |
 | `PORT` | `6243` | Server port |
 | `AI_MODEL_ID` | `openai/clip-vit-base-patch32` | Hugging Face CLIP model ID |
-| `IMAGE_SEARCH_CACHE_DIR` | OS cache dir | Override external cache directory |
-| `MAX_CACHE_ENTRIES` | `50000` | Max cached items before LRU eviction |
-| `MAX_CACHE_BYTES` | `262144000` (250 MB) | Max cache DB size before LRU eviction |
+| `IMAGE_SEARCH_CACHE_DIR` | OS cache directory | Custom directory for `image_cache.db` |
+| `MAX_CACHE_ENTRIES` | `50000` | Maximum cached rows before LRU eviction |
+| `MAX_CACHE_BYTES` | `262144000` | Maximum cache file size in bytes |
 
----
-
-## Testing
+## Running tests
 
 ```bash
 pip install pytest
 python -B -m pytest -v
 ```
 
----
+## Contributing and security
 
-## Contributing & License
-
-- Contributions are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- Security disclosures: see [SECURITY.md](SECURITY.md).
-- Licensed under the [MIT License](LICENSE).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and [SECURITY.md](SECURITY.md) to report a vulnerability privately. Licensed under the [MIT License](LICENSE).

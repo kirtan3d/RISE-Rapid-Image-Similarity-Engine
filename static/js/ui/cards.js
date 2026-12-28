@@ -46,12 +46,14 @@ function formatSubScore(r) {
 }
 
 export function buildCard(r, fitMode, handlers) {
-  const card = document.createElement('div');
+  const card = document.createElement('article');
   card.className = 'card';
-  card.tabIndex = 0;
-  card.setAttribute('role', 'button');
-  card.setAttribute('aria-label', `${r.filename}, ${r.score}% similarity`);
   card.dataset.path = r.path;
+
+  const mainBtn = document.createElement('button');
+  mainBtn.type = 'button';
+  mainBtn.className = 'card-main-btn';
+  mainBtn.setAttribute('aria-label', `Inspect ${r.filename}, ${r.score}% similarity`);
 
   const actions = document.createElement('div');
   actions.className = 'card-actions';
@@ -105,14 +107,9 @@ export function buildCard(r, fitMode, handlers) {
   scoreRow.appendChild(sub);
 
   body.append(nameEl, pathEl, scoreRow);
-  card.append(actions, imgWrap, body);
+  mainBtn.append(imgWrap, body);
+  card.append(mainBtn, actions);
 
-  card.addEventListener('click', () => handlers.onInspect(r.path));
-  card.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      handlers.onInspect(r.path);
-    }
-  });
+  mainBtn.addEventListener('click', () => handlers.onInspect(r.path));
   return card;
 }

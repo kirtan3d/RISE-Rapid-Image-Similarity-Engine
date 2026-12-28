@@ -1,8 +1,8 @@
-# Contributing to RISE — Rapid Image Similarity Engine
+# Contributing to RISE
 
-Thank you for your interest in contributing. All contributions—bug fixes, UX improvements, documentation updates, and new features—are welcome.
+Bug fixes, UX improvements, docs edits, and feature pull requests are welcome. Keep changes focused on one problem per PR.
 
-## Development Setup
+## Local setup
 
 1. Fork and clone the repository:
    ```bash
@@ -20,18 +20,16 @@ Thank you for your interest in contributing. All contributions—bug fixes, UX i
 3. Install dependencies:
    ```bash
    pip install -r requirements.txt pytest
-   # Optional: AI Semantic & Text-to-Image dependencies
+   # Optional AI and GPU dependencies
    pip install -r requirements-ai.txt
    ```
 4. Run the test suite:
    ```bash
-   pytest -v
+   python -B -m pytest -v
    ```
 
-## Guidelines
+## Conventions
 
-- Keep runtime caches and model downloads **outside** the repository workspace (`get_app_cache_dir()`).
-- Use custom inline SVGs instead of Unicode emoticons in the UI and structured text prefixes in backend logs.
-- Use custom-styled UI components rather than native browser `alert()`, `confirm()`, `title=` tooltips, or `<select>` elements.
-- Add or update unit/integration tests in `tests/test_app.py` for any backend behavior changes.
-- Keep pull requests focused and concise.
+Keep runtime caches and model downloads outside the repository workspace using `get_app_cache_dir()`.
+
+Use inline SVGs instead of emoji in the UI, and keep plain structured prefixes (`[START]`, `[DONE]`, `[WARN]`) in server logs. Build interactive controls with custom components instead of native browser `alert()`, `confirm()`, `title=` tooltips, or `<select>` elements, and add or update tests in `tests/test_app.py` whenever backend behavior changes.
